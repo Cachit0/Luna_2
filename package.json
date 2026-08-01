@@ -1,0 +1,41 @@
+{
+  "name": "reto2-launch-management",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Panel de gestión de lanzamientos de producto — Reto 2",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "concurrently -n api,web -c cyan,magenta \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "node --watch src/backend/server.js",
+    "dev:web": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "start": "node src/backend/server.js",
+    "migrate": "node src/backend/db/migrate.js",
+    "seed": "node src/backend/db/seed.js",
+    "reset": "npm run migrate -- --force && npm run seed",
+    "test": "node --test tests/"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.3.0",
+    "date-fns": "^4.1.0",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.27.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.3",
+    "concurrently": "^9.0.1",
+    "supertest": "^7.0.0",
+    "vite": "^5.4.10"
+  },
+  "allowScripts": {
+    "better-sqlite3@11.10.0": true,
+    "esbuild@0.21.5": true
+  }
+}

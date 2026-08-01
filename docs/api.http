@@ -1,0 +1,240 @@
+### Reto 2 — Colección de peticiones
+### Compatible con REST Client (VS Code) e IntelliJ HTTP Client.
+### Requiere la API arrancada: npm run dev  (o npm start)
+
+@host = http://localhost:3001/api/v1
+@maps = u-maps
+@juli = u-juli
+@lau = u-lau
+@juan = u-juan
+
+### Sustituir por un id real tomado de la lista (paso 2.1)
+@launch = PEGA-AQUI-UN-ID
+
+
+### ──────────────────────────────────────────────────────────────────────────
+### 1 · Sesión y metadatos
+### ──────────────────────────────────────────────────────────────────────────
+
+### Health (público)
+GET {{host}}/health
+
+### Usuarios disponibles y actor actual
+GET {{host}}/session
+X-User-Id: {{maps}}
+
+### Catálogo de mercados
+GET {{host}}/markets
+X-User-Id: {{maps}}
+
+### La máquina de estados, expuesta como dato.
+### Si el cliente necesita conocer el flujo, lo pide: no lo duplica.
+GET {{host}}/workflow
+X-User-Id: {{maps}}
+
+
+### ──────────────────────────────────────────────────────────────────────────
+### 2 · Lista, filtros y orden
+### ──────────────────────────────────────────────────────────────────────────
+
+### 2.1 Todos los lanzamientos (copia un id para las secciones siguientes)
+GET {{host}}/launches
+X-User-Id: {{maps}}
+
+### Filtrar por estado (un solo valor; sin paginación ni orden configurable)
+GET {{host}}/launches?status=IN_REVIEW
+X-User-Id: {{maps}}
+
+### Buscar por texto en el nombre
+GET {{host}}/launches?q=samba
+X-User-Id: {{maps}}
+
+### Combinar mercado y rango de fechas
+GET {{host}}/launches?market=LATAM&from=2026-08-01&to=2026-12-31
+X-User-Id: {{maps}}
+
+### Solo los míos
+GET {{host}}/launches?owner_id=u-maps
+X-User-Id: {{maps}}
+
+### Un estado inexistente no rebota con error: simplemente no matchea nada
+GET {{host}}/launches?status=ARCHIVADO
+X-User-Id: {{maps}}
+
+
+### ──────────────────────────────────────────────────────────────────────────
+### 3 · Ciclo de vida completo
+### ──────────────────────────────────────────────────────────────────────────
+
+### 3.1 Crear: nace en DRAFT con Maria Paula como propietaria
+POST {{host}}/launches
+X-User-Id: {{maps}}
+Content-Type: application/json
+
+{
+  "name": "Campus 00s · Pack invierno",
+  "description": "Lanzamiento regional coordinado con retail.",
+  "launch_date": "2026-11-20",
+  "market": "EMEA"
+}
+
+### 3.2 Enviar a revisión SIN assets → 422 NO_ASSETS
+POST {{host}}/launches/{{launch}}/transitions
+X-User-Id: {{maps}}
+Content-Type: application/json
+
+{ "action": "submit" }
+
+### 3.3 Añadir un asset (la respuesta ya trae submit habilitado)
+POST {{host}}/launches/{{launch}}/assets
+X-User-Id: {{maps}}
+Content-Type: application/json
+
+{
+  "type": "IMAGE",
+  "name": "key-visual.jpg",
+  "url": "https://assets.example.com/key-visual.jpg"
+}
+
+### 3.4 Ahora sí: enviar a revisión → 200, estado IN_REVIEW
+POST {{host}}/launches/{{launch}}/transitions
+X-User-Id: {{maps}}
+Content-Type: application/json
+
+{ "action": "submit" }
+
+### 3.5 Aprobar como Laura (APPROVER) → 200, estado APPROVED
+POST {{host}}/launches/{{launch}}/transitions
+X-User-Id: {{lau}}
+Content-Type: application/json
+
+{ "action": "approve" }
+
+### 3.6 Publicar antes de la fecha → 422 LAUNCH_DATE_NOT_REACHED
+POST {{host}}/launches/{{launch}}/transitions
+X-User-Id: {{lau}}
+Content-Type: application/json
+
+{ "action": "publish" }
+
+
+### ──────────────────────────────────────────────────────────────────────────
+### 4 · Los cuatro casos que definen el diseño
+### ──────────────────────────────────────────────────────────────────────────
+
+### 4.1 TRANSICIÓN ILEGAL — aprobar un borrador → 409 INVALID_TRANSITION
+### El estado del recurso manda, no lo que pida el cliente.
+POST {{host}}/launches/{{launch}}/transitions
+X-User-Id: {{lau}}
+Content-Type: application/json
+
+{ "action": "approve" }
+
+### 4.2 ROL INSUFICIENTE — un creador aprobando → 403 ROLE_NOT_ALLOWED
+POST {{host}}/launches/{{launch}}/transitions
+X-User-Id: {{juli}}
+Content-Type: application/json
+
+{ "action": "approve" }
+
+### 4.3 ROLES SIN SOLAPAR — un aprobador intentando crear → 403 ROLE_NOT_ALLOWED
+### Crear es un privilegio exclusivo de CREATOR: un APPROVER solo decide sobre
+### trabajo ajeno (aprobar, rechazar, publicar), nunca es dueño de nada.
+POST {{host}}/launches
+X-User-Id: {{lau}}
+Content-Type: application/json
+
+{
+  "name": "Lanzamiento propio del aprobador",
+  "launch_date": "2026-12-01",
+  "market": "NAM"
+}
+
+### 4.4 COMENTARIO OBLIGATORIO — rechazar sin motivo → 400 COMMENT_REQUIRED
+POST {{host}}/launches/{{launch}}/transitions
+X-User-Id: {{lau}}
+Content-Type: application/json
+
+{ "action": "reject" }
+
+### Con motivo → 200, vuelve a DRAFT y el timeline guarda quién y por qué
+POST {{host}}/launches/{{launch}}/transitions
+X-User-Id: {{lau}}
+Content-Type: application/json
+
+{
+  "action": "reject",
+  "comment": "Faltan los assets adaptados al mercado local."
+}
+
+
+### ──────────────────────────────────────────────────────────────────────────
+### 5 · Permisos de edición
+### ──────────────────────────────────────────────────────────────────────────
+
+### Detalle: incluye available_transitions, can_edit y el motivo de bloqueo
+GET {{host}}/launches/{{launch}}
+X-User-Id: {{maps}}
+
+### El mismo recurso visto por otro usuario: cambian las acciones, no los datos
+GET {{host}}/launches/{{launch}}
+X-User-Id: {{lau}}
+
+### Editar el propio borrador → 200
+PATCH {{host}}/launches/{{launch}}
+X-User-Id: {{maps}}
+Content-Type: application/json
+
+{ "name": "Campus 00s · Pack invierno (v2)" }
+
+### Un creador ajeno editando → 403 EDIT_FORBIDDEN
+PATCH {{host}}/launches/{{launch}}
+X-User-Id: {{juli}}
+Content-Type: application/json
+
+{ "name": "Intento de cambio" }
+
+### Editar fuera de DRAFT → 403, aunque el cuerpo sea válido
+### (el permiso se comprueba ANTES que el esquema)
+PATCH {{host}}/launches/{{launch}}
+X-User-Id: {{lau}}
+Content-Type: application/json
+
+{ "name": "Cambio sobre un lanzamiento ya aprobado" }
+
+### Eliminar fuera de DRAFT → 403 DELETE_FORBIDDEN
+DELETE {{host}}/launches/{{launch}}
+X-User-Id: {{maps}}
+
+
+### ──────────────────────────────────────────────────────────────────────────
+### 6 · Historial y calendario
+### ──────────────────────────────────────────────────────────────────────────
+
+### Historial completo: quién, cuándo, desde qué estado y con qué motivo
+GET {{host}}/launches/{{launch}}/history
+X-User-Id: {{maps}}
+
+### Calendario agrupado por día
+GET {{host}}/calendar?from=2026-08-01&to=2026-08-31
+X-User-Id: {{maps}}
+
+### Calendario filtrado por mercado y estado
+GET {{host}}/calendar?from=2026-08-01&to=2026-12-31&market=APAC&status=APPROVED
+X-User-Id: {{maps}}
+
+### Sin rango → 400: el calendario siempre pide ventana temporal
+GET {{host}}/calendar
+X-User-Id: {{maps}}
+
+
+### ──────────────────────────────────────────────────────────────────────────
+### 7 · Identidad
+### ──────────────────────────────────────────────────────────────────────────
+
+### Sin cabecera → 401 UNAUTHENTICATED
+GET {{host}}/launches
+
+### Usuario inexistente → 404 USER_NOT_FOUND
+GET {{host}}/launches
+X-User-Id: u-fantasma
